@@ -1,0 +1,45 @@
+name: Build Pilahin APK (sideload)
+
+on:
+  push:
+    paths: ["Pilahin.zip"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ekstrak proyek
+        run: unzip -q -o Pilahin.zip
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Pasang kunci tanda tangan
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            mkdir -p Pilahin/signing
+            echo "$KEYSTORE_BASE64" | base64 -d > Pilahin/signing/release.jks
+            echo "Kunci rilis dipakai."
+          else
+            echo "::warning::KEYSTORE_BASE64 belum diisi. APK ditandatangani kunci debug acak dan tidak bisa di-update di atas versi sebelumnya."
+          fi
+
+      - name: Build APK
+        working-directory: Pilahin
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleFullRelease --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pilahin-apk
+          path: Pilahin/app/build/outputs/apk/full/release/*.apk
